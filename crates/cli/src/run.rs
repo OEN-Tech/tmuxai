@@ -181,6 +181,32 @@ pub fn normalize(
     }
 }
 
+/// RC-4: validate the requested working directory before spawning. `spawn()`
+/// with a bad `current_dir` fails with the same ENOENT as a missing binary, and
+/// the error used to surface as `spawn <bin>: No such file or directory` —
+/// blaming the binary (the 2026-07 "grok's binary missing" fleet incidents were
+/// actually `--cwd "$WT"` with `$WT` unset). Empty means "inherit the caller's
+/// cwd" (matching the CLI default of `.`); a nonexistent path is a deterministic
+/// caller error worth reporting as such.
+fn resolve_cwd(cwd: &str) -> Result<Option<&std::path::Path>, String> {
+    if cwd.is_empty() {
+        return Ok(None);
+    }
+    let p = std::path::Path::new(cwd);
+    if p.is_dir() {
+        Ok(Some(p))
+    } else {
+        Err(format!("cwd does not exist: '{cwd}'"))
+    }
+}
+
+fn cwd_error(msg: String) -> RunResult {
+    RunResult {
+        ok: false, answer: None, raw: String::new(), exit_code: -1,
+        timed_out: false, error: Some(msg),
+    }
+}
+
 /// Spawn the profile's headless command (no shell, no daemon), enforce a timeout,
 /// and normalize the output. `kill_on_drop` ensures a timed-out child is reaped.
 pub async fn run_exec(
@@ -190,6 +216,10 @@ pub async fn run_exec(
     timeout_secs: u64,
     stdin_override: bool,
 ) -> RunResult {
+    let dir = match resolve_cwd(cwd) {
+        Ok(d) => d,
+        Err(e) => return cwd_error(e),
+    };
     let use_stdin = exec.use_stdin || stdin_override;
     let argv = build_argv(&exec.command, prompt, use_stdin);
     if argv.is_empty() {
@@ -199,8 +229,10 @@ pub async fn run_exec(
         };
     }
     let mut cmd = Command::new(&argv[0]);
+    if let Some(d) = dir {
+        cmd.current_dir(d);
+    }
     cmd.args(&argv[1..])
-        .current_dir(cwd)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .stdin(if use_stdin { Stdio::piped() } else { Stdio::null() })
@@ -293,6 +325,10 @@ pub async fn run_exec_retrying(
     stdin_override: bool,
     retries: u32,
 ) -> RunResult {
+    // RC-4: a bad cwd is deterministic — fail once, don't burn the retry budget.
+    if let Err(e) = resolve_cwd(cwd) {
+        return cwd_error(e);
+    }
     let mut last = run_exec(exec, prompt, cwd, timeout_secs, stdin_override).await;
     let mut attempt = 0u32;
     let mut timeout_retries = 0u32;
@@ -359,6 +395,43 @@ mod tests {
         let r = run_exec(&exec, "x", ".", 1, false).await;
         assert!(r.timed_out);
         assert!(!r.ok);
+    }
+
+    #[tokio::test]
+    async fn run_exec_empty_cwd_inherits_current_dir() {
+        let exec = echo_exec("echo {prompt}", ExecOutput::Text, "");
+        let r = run_exec(&exec, "hi", "", 10, false).await;
+        assert!(r.ok, "empty cwd should inherit, got error: {:?}", r.error);
+        assert_eq!(r.answer.as_deref(), Some("hi"));
+    }
+
+    #[tokio::test]
+    async fn run_exec_missing_cwd_reports_cwd_not_binary() {
+        let exec = echo_exec("echo {prompt}", ExecOutput::Text, "");
+        let r = run_exec(&exec, "hi", "/no/such/dir-tmuxai-test", 10, false).await;
+        assert!(!r.ok);
+        let err = r.error.unwrap();
+        assert!(
+            err.contains("cwd does not exist: '/no/such/dir-tmuxai-test'"),
+            "error should blame the cwd, got: {err}"
+        );
+        assert!(
+            !err.starts_with("spawn"),
+            "error must not blame the binary, got: {err}"
+        );
+    }
+
+    #[tokio::test]
+    async fn run_exec_retrying_missing_cwd_fails_fast_without_retries() {
+        let exec = echo_exec("echo {prompt}", ExecOutput::Text, "");
+        let start = std::time::Instant::now();
+        let r = run_exec_retrying(&exec, "hi", "/no/such/dir-tmuxai-test", 10, false, 3).await;
+        assert!(!r.ok);
+        assert!(r.error.unwrap().contains("cwd does not exist"));
+        assert!(
+            start.elapsed() < Duration::from_millis(400),
+            "a nonexistent cwd is deterministic — must not burn the retry backoff"
+        );
     }
 
     #[test]
