@@ -39,6 +39,7 @@ pub struct TmuxSession {
 impl TmuxSession {
     /// Spawn a new tmux session running the given command.
     pub async fn spawn(name: &str, command: &str, cwd: &str) -> Result<Self, String> {
+        tmux_ai_parser::runtime::validate_session_name(name)?;
         // Kill any existing session with this name
         let _ = session::kill_session(name).await;
 

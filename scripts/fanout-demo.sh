@@ -3,7 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 cargo build --release
-export TMUX_AI_SOCKET=/tmp/tmux-ai-demo.sock
+RUN_DIR="/tmp/tmuxai-$(id -u)"
+mkdir -p -m 700 "$RUN_DIR"
+export TMUX_AI_SOCKET="$RUN_DIR/demo.sock"
 export TMUX_AI_PROFILES="$PWD/profiles"
 export TMUX_AI_DAEMON="$PWD/target/release/tmux-ai-daemon"
 TMUXAI="$PWD/target/release/tmuxai"

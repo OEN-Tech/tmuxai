@@ -53,9 +53,9 @@ TMUX_AI_PROFILES=profiles cargo run --bin tmux-ai-daemon
 
 # In another terminal, connect via Unix socket
 python3 -c "
-import socket, json
+import os, socket
 s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-s.connect('/tmp/tmux-ai-parser.sock')
+s.connect(f'/tmp/tmuxai-{os.getuid()}/daemon.sock')
 
 # Create a session
 s.sendall(b'{\"create_session\":{\"name\":\"demo\",\"command\":\"claude --dangerously-skip-permissions\",\"cwd\":\".\"}}\\n')

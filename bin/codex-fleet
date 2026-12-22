@@ -26,30 +26,53 @@ set -eu
 CONFIG="${CODEX_HOME:-$HOME/.codex}/config.toml"
 LOCKDIR="$CONFIG.fleet-trust.lock.d"
 
-# Canonical cwd (resolve /tmp -> /private/tmp and any other symlinks), exactly
-# the path Codex's gate reports ("You are in <dir>").
-dir="$(pwd -P)"
+die() { echo "codex-fleet: $1" >&2; exit 1; }
 
+# Canonical cwd (resolve /tmp -> /private/tmp and any other symlinks), exactly
+# the path Codex's gate reports ("You are in <dir>"). The extra "x" keeps a
+# newline at the end of the name, which $(...) would drop.
+dir="$(pwd -P; echo x)"
+dir="${dir%?x}"
+
+# The path becomes a quoted TOML key. Control characters are not allowed there,
+# and a newline could add entries for other directories.
+case "$dir" in *[[:cntrl:]]*) die "the directory name has a control character; $CONFIG not changed" ;; esac
+KEY="[projects.\"$(printf '%s' "$dir" | LC_ALL=C sed 's/[\\"]/\\&/g')\"]"
+
+trusted() { grep -qF "$KEY" "$CONFIG" 2>/dev/null; }
+
+locked=
 acquire() {
+  # The lock is held for milliseconds. One that is minutes old was left behind
+  # by a killed launch, so clear it.
+  if [ -n "$(find "$LOCKDIR" -prune -mmin +1 2>/dev/null)" ]; then
+    rmdir "$LOCKDIR" 2>/dev/null || true
+  fi
   i=0
-  while ! mkdir "$LOCKDIR" 2>/dev/null; do
+  until mkdir "$LOCKDIR" 2>/dev/null; do
     i=$((i + 1))
-    # ~5s ceiling, then proceed anyway rather than deadlock a worker launch
-    [ "$i" -gt 100 ] && return 0
+    # ~5s ceiling. Writing without the lock could duplicate a key, and then
+    # Codex refuses to start for every worker.
+    [ "$i" -le 100 ] || die "another launch holds $LOCKDIR; $CONFIG not changed"
     sleep 0.05
   done
+  locked=1
 }
-release() { rmdir "$LOCKDIR" 2>/dev/null || true; }
-trap release EXIT INT TERM
+release() {
+  if [ -n "$locked" ]; then rmdir "$LOCKDIR" 2>/dev/null || true; fi
+  locked=
+}
+trap release EXIT
+trap 'exit 1' INT TERM
 
-acquire
 mkdir -p "$(dirname "$CONFIG")"
-[ -f "$CONFIG" ] || : >"$CONFIG"
 # Idempotent: skip if this exact canonical dir is already a trusted project.
-if ! grep -qF "[projects.\"$dir\"]" "$CONFIG"; then
-  printf '\n[projects."%s"]\ntrust_level = "trusted"\n' "$dir" >>"$CONFIG"
+if ! trusted; then
+  acquire
+  # Check again: another launch may have added it while this one waited.
+  trusted || printf '\n%s\ntrust_level = "trusted"\n' "$KEY" >>"$CONFIG"
+  release
 fi
-release
 trap - EXIT INT TERM
 
 CODEX_BIN="${CODEX_REAL_BIN:-$(command -v codex 2>/dev/null || echo /opt/homebrew/bin/codex)}"

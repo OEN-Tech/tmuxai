@@ -1,4 +1,4 @@
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 use tokio::fs;
 use tokio::time::sleep;
@@ -15,18 +15,22 @@ pub struct ByteWatcher {
     active: bool,
 }
 
+/// Shell command that appends its input to `path`. tmux runs it with /bin/sh.
+fn append_command(path: &Path) -> String {
+    format!("cat >> '{}'", path.to_string_lossy().replace('\'', r"'\''"))
+}
+
 impl ByteWatcher {
     /// Start watching a tmux session via pipe-pane.
     /// Creates a temp file that tmux writes pane output to.
     pub async fn start(session: &str) -> Result<Self, String> {
-        let fifo_path = std::env::temp_dir().join(format!("tmux-ai-parser-{session}.pipe"));
+        let fifo_path = tmux_ai_parser::runtime::pipe_path(session)?;
         // Clean up any stale file
         let _ = fs::remove_file(&fifo_path).await;
         // Create the output file
         fs::write(&fifo_path, b"").await.map_err(|e| format!("create pipe file: {e}"))?;
         // Tell tmux to pipe pane output to the file
-        let path_str = fifo_path.to_string_lossy().to_string();
-        tmux(&["pipe-pane", "-t", session, &format!("cat >> {path_str}")]).await?;
+        tmux(&["pipe-pane", "-t", session, &append_command(&fifo_path)]).await?;
         Ok(Self {
             session: session.to_string(),
             fifo_path,
@@ -122,6 +126,20 @@ mod tests {
 
     fn append(path: &PathBuf, bytes: &[u8]) {
         std::fs::OpenOptions::new().append(true).open(path).unwrap().write_all(bytes).unwrap();
+    }
+
+    #[test]
+    fn append_command_treats_the_path_as_plain_text() {
+        let dir = std::env::temp_dir().join(format!("append-command-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("it's; touch pwned; #.pipe");
+        let mut sh = std::process::Command::new("sh").arg("-c").arg(append_command(&path))
+            .current_dir(&dir).stdin(std::process::Stdio::piped()).spawn().unwrap();
+        sh.stdin.take().unwrap().write_all(b"pane output").unwrap();
+        assert!(sh.wait().unwrap().success());
+        assert_eq!(std::fs::read(&path).unwrap(), b"pane output");
+        assert!(!dir.join("pwned").exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[tokio::test]

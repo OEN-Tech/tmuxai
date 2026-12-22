@@ -30,8 +30,13 @@ fn acquire_single_instance_lock(path: &str) -> Result<std::fs::File, bool> {
 
 #[tokio::main]
 async fn main() {
-    let socket_path = std::env::var("TMUX_AI_SOCKET")
-        .unwrap_or_else(|_| "/tmp/tmux-ai-parser.sock".into());
+    let socket_path = match tmux_ai_parser::runtime::socket_path() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("[daemon] fatal: {e}");
+            std::process::exit(1);
+        }
+    };
     let profiles_dir = std::env::var("TMUX_AI_PROFILES")
         .unwrap_or_else(|_| "profiles".into());
     let db_path = std::env::var("TMUX_AI_DB")
