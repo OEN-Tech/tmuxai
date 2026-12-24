@@ -8,11 +8,11 @@
 //! (rate-limited / quota-exhausted / auth) — the vendors don't report quota
 //! proactively, so a non-`ok` reason is a heuristic, not a guarantee.
 
-use crate::client;
 use crate::fanout::shorthand_to_profile;
 use serde_json::{json, Value};
 use std::time::Instant;
 use tmux_ai_parser::profile::CompiledProfile;
+use tmux_ai_parser::runtime::{profile_path, profiles_dir};
 
 /// Members probed when `--workers` is omitted (claude-code has no [exec] section).
 const DEFAULT_WORKERS: [&str; 7] = ["grok", "gemini", "codex", "kiro", "glm", "kimi", "deepseek"];
@@ -157,8 +157,7 @@ fn resolve_workers(spec: Option<&str>) -> Result<Vec<String>, String> {
 
 /// Probe one member: load its [exec], run the prompt once (no retries), classify.
 async fn probe(profile_name: String, prompt: String, cwd: String, timeout: u64) -> Value {
-    let path = client::profiles_dir().join(format!("{profile_name}.toml"));
-    let compiled = match CompiledProfile::load(&path) {
+    let compiled = match profile_path(&profile_name).and_then(|path| CompiledProfile::load(&path)) {
         Ok(c) => c,
         Err(e) => {
             return json!({"profile": profile_name, "status": ProbeStatus::Down.as_str(),
@@ -193,6 +192,7 @@ pub async fn run(
     cwd: &str,
 ) -> Result<Value, String> {
     let profiles = resolve_workers(workers_spec)?;
+    profiles_dir()?; // say once how to set it up, not once per member
     let mut set = tokio::task::JoinSet::new();
     for name in profiles {
         let (p, c) = (prompt.to_string(), cwd.to_string());

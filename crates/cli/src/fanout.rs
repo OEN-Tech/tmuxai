@@ -195,6 +195,7 @@ async fn worker_loop(
 }
 
 use tmux_ai_parser::profile::{CompiledExec, CompiledProfile};
+use tmux_ai_parser::runtime::profile_path;
 
 #[allow(clippy::too_many_arguments)] // a worker's full context; a struct would only obscure it
 async fn exec_worker_loop(
@@ -262,8 +263,7 @@ pub async fn run_exec_mode(
     let mut worker_names: Vec<String> = Vec::new();
     for (shorthand, count) in &workers {
         let profile_name = shorthand_to_profile(shorthand).unwrap().to_string();
-        let path = client::profiles_dir().join(format!("{profile_name}.toml"));
-        let compiled = CompiledProfile::load(&path)?;
+        let compiled = CompiledProfile::load(&profile_path(&profile_name)?)?;
         let exec = compiled
             .exec
             .ok_or_else(|| format!("profile '{profile_name}' has no [exec] section"))?;

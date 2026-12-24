@@ -102,6 +102,9 @@ async fn process_command(cmd: Command, mgr: &Arc<Mutex<SessionManager>>) -> Resp
                 if m.contains(&args.name) {
                     return Response::Error { error: format!("session '{}' already exists", args.name) };
                 }
+                if let Some(Err(error)) = args.profile.as_deref().map(|hint| m.profile_file(hint)) {
+                    return Response::Error { error };
+                }
             }
             // 5s startup wait runs with NO lock held — creates parallelize.
             let tmux = match TmuxSession::spawn(&args.name, &args.command, &args.cwd).await {
@@ -271,5 +274,15 @@ mod tests {
         assert!(matches!(&reply, Response::Error { error } if error.contains("invalid session name")));
         assert!(started.elapsed() < Duration::from_secs(1), "refused before tmux is started");
         assert!(!mgr.lock().await.contains("x;touch pwned;#"));
+    }
+
+    #[tokio::test]
+    async fn create_session_refuses_an_unknown_profile_before_the_command_starts() {
+        let mgr = Arc::new(Mutex::new(SessionManager::new(Path::new("/nonexistent"), None).unwrap()));
+        let line = r#"{"create_session":{"name":"unknown-profile","command":"true","profile":"nope"}}"#;
+        let started = std::time::Instant::now();
+        let reply = process_command(serde_json::from_str(line).unwrap(), &mgr).await;
+        assert!(matches!(&reply, Response::Error { error } if error.contains("profile 'nope' not found")));
+        assert!(started.elapsed() < Duration::from_secs(1), "refused before tmux is started");
     }
 }

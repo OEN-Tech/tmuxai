@@ -53,6 +53,14 @@ echo '{"create_session":{"name":"demo","command":"claude --dangerously-skip-perm
 echo '{"send_input":{"session":"demo","text":"say hello"}}' | nc -U /tmp/tmuxai-$(id -u)/daemon.sock
 ```
 
+profile 決定 `tmuxai` 會執行哪些指令。第一次使用前，先複製到自己的設定資料夾：
+
+```bash
+mkdir -p ~/.config/tmuxai && cp -R profiles ~/.config/tmuxai/
+```
+
+`tmuxai` 和 daemon 不會自動使用目前資料夾裡的 `profiles`。要用別的資料夾，請用 `TMUX_AI_PROFILES` 指定路徑。
+
 ## 支援的 AI CLI
 
 | CLI | 版本 | Prompt | 回應標記 | 提交方式 |

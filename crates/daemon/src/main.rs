@@ -37,13 +37,18 @@ async fn main() {
             std::process::exit(1);
         }
     };
-    let profiles_dir = std::env::var("TMUX_AI_PROFILES")
-        .unwrap_or_else(|_| "profiles".into());
+    let profiles_dir = match tmux_ai_parser::runtime::profiles_dir() {
+        Ok(p) => p,
+        Err(e) => {
+            eprintln!("[daemon] fatal: {e}");
+            std::process::exit(1);
+        }
+    };
     let db_path = std::env::var("TMUX_AI_DB")
         .ok()
         .map(PathBuf::from);
 
-    eprintln!("[daemon] profiles: {profiles_dir}");
+    eprintln!("[daemon] profiles: {}", profiles_dir.display());
     eprintln!("[daemon] socket: {socket_path}");
     if let Some(ref db) = db_path {
         eprintln!("[daemon] db: {}", db.display());
@@ -72,7 +77,7 @@ async fn main() {
     };
 
     let mgr = match session_mgr::SessionManager::new(
-        Path::new(&profiles_dir),
+        &profiles_dir,
         db_path.as_deref(),
     ) {
         Ok(m) => m,

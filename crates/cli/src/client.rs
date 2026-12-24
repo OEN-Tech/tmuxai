@@ -1,19 +1,7 @@
 use std::path::PathBuf;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
-use tmux_ai_parser::runtime::socket_path;
-
-pub fn profiles_dir() -> PathBuf {
-    if let Ok(p) = std::env::var("TMUX_AI_PROFILES") {
-        return PathBuf::from(p);
-    }
-    let deployed = dirs_home().join(".config/tmuxai/profiles");
-    if deployed.exists() { deployed } else { PathBuf::from("profiles") }
-}
-
-fn dirs_home() -> PathBuf {
-    std::env::var("HOME").map(PathBuf::from).unwrap_or_default()
-}
+use tmux_ai_parser::runtime::{profiles_dir, socket_path};
 
 /// One request/response round-trip on its own connection. Auto-starts the
 /// daemon when the socket is dead.
@@ -96,7 +84,7 @@ fn spawn_daemon_process() -> Result<(), String> {
     });
     eprintln!("[tmuxai] starting daemon: {}", bin.display());
     tokio::process::Command::new(&bin)
-        .env("TMUX_AI_PROFILES", profiles_dir())
+        .env("TMUX_AI_PROFILES", profiles_dir()?)
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())
         .spawn()
