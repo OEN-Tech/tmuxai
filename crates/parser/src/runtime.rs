@@ -152,4 +152,12 @@ mod tests {
         }
         std::fs::remove_dir_all(&base).unwrap();
     }
+
+    #[test]
+    fn a_profile_name_is_never_a_path() {
+        for name in ["", "/tmp/clone/grok-cli", "a/b", ".hidden", "..", "a b"] {
+            let error = profile_path(name).unwrap_err();
+            assert!(error.contains("invalid profile name"), "{name:?}: {error}");
+        }
+    }
 }
