@@ -8,7 +8,7 @@ use clap::{Parser, Subcommand};
 use serde_json::json;
 use std::path::PathBuf;
 use tmux_ai_parser::profile::CompiledProfile;
-use tmux_ai_parser::runtime::validate_session_name;
+use tmux_ai_parser::runtime::{profile_path, validate_session_name};
 
 #[derive(Parser)]
 #[command(name = "tmuxai", about = "Orchestrate AI CLI subagents in tmux", version)]
@@ -174,8 +174,7 @@ fn print_json(v: &serde_json::Value) {
 
 /// Resolve the launch command for a profile shorthand-or-name.
 pub fn launch_command_for(profile: &str) -> Result<String, String> {
-    let path = client::profiles_dir().join(format!("{profile}.toml"));
-    let compiled = CompiledProfile::load(&path)?;
+    let compiled = CompiledProfile::load(&profile_path(profile)?)?;
     compiled.launch_command
         .ok_or_else(|| format!("profile '{profile}' has no launch_command; pass --command"))
 }
@@ -349,8 +348,7 @@ async fn main() {
             }
         }
         Cmd::Run { profile, prompt, cwd, timeout, json: as_json, stdin, retries } => {
-            let path = client::profiles_dir().join(format!("{profile}.toml"));
-            let compiled = match CompiledProfile::load(&path) {
+            let compiled = match profile_path(&profile).and_then(|path| CompiledProfile::load(&path)) {
                 Ok(c) => c,
                 Err(e) => die(&e),
             };

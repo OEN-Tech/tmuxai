@@ -1,9 +1,12 @@
 //! Session names and file locations shared by the CLI, the daemon and the tmux layer.
 
+use std::ffi::OsString;
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 const MAX_NAME_LEN: usize = 64;
+const PROFILES_VAR: &str = "TMUX_AI_PROFILES";
+const PROFILES_IN_HOME: &str = ".config/tmuxai/profiles";
 
 /// A session name ends up in tmux targets, file names and a shell command, so
 /// allow only characters that mean nothing special in any of them.
@@ -29,6 +32,37 @@ pub fn socket_path() -> Result<String, String> {
 pub fn pipe_path(session: &str) -> Result<PathBuf, String> {
     validate_session_name(session)?;
     Ok(runtime_dir()?.join(format!("{session}.pipe")))
+}
+
+/// The folder that profiles are read from: $TMUX_AI_PROFILES, or ~/.config/tmuxai/profiles.
+/// A profile decides which commands run, so a `profiles` folder in the current
+/// directory is not used on its own: a cloned repository could bring one along.
+pub fn profiles_dir() -> Result<PathBuf, String> {
+    choose_profiles_dir(std::env::var_os(PROFILES_VAR), std::env::var_os("HOME"))
+}
+
+fn choose_profiles_dir(named: Option<OsString>, home: Option<OsString>) -> Result<PathBuf, String> {
+    if let Some(named) = named.filter(|v| !v.is_empty()) {
+        // Absolute, because the daemon outlives the directory it was started in.
+        let dir = std::path::absolute(&named).map_err(|e| format!("{PROFILES_VAR}: {e}"))?;
+        return if dir.is_dir() { Ok(dir) } else { Err(format!("{PROFILES_VAR}: {} is not a folder", dir.display())) };
+    }
+    home.map(PathBuf::from)
+        .filter(|h| h.is_absolute())
+        .map(|h| h.join(PROFILES_IN_HOME))
+        .filter(|d| d.is_dir())
+        .ok_or_else(|| format!(
+            "no profiles folder: copy `profiles` from the tmuxai repository to ~/{PROFILES_IN_HOME}, or set {PROFILES_VAR} to a folder you trust"
+        ))
+}
+
+/// The file of one profile. The name becomes part of a path, so it can't contain a separator.
+pub fn profile_path(name: &str) -> Result<PathBuf, String> {
+    let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-');
+    if name.is_empty() || name.starts_with('.') || !name.chars().all(plain) {
+        return Err(format!("invalid profile name {name:?}: use letters, digits, '.', '_' or '-'"));
+    }
+    Ok(profiles_dir()?.join(format!("{name}.toml")))
 }
 
 /// Private folder for the socket, lock and pipe files. The path is fixed, like

@@ -260,22 +260,6 @@ impl CompiledProfile {
         Self::from_toml(&toml)
     }
 
-    pub fn load_by_name(name: &str) -> Result<Self, String> {
-        // Search in standard locations
-        let candidates = [
-            format!("profiles/{name}.toml"),
-            format!("../profiles/{name}.toml"),
-            format!("../../profiles/{name}.toml"),
-        ];
-        for c in &candidates {
-            let p = Path::new(c);
-            if p.exists() {
-                return Self::load(p);
-            }
-        }
-        Err(format!("profile '{name}' not found"))
-    }
-
     pub fn detect_from_text(text: &str, profiles: &[CompiledProfile]) -> Option<usize> {
         let first_lines: String = text.lines().take(5).collect::<Vec<_>>().join("\n");
         profiles.iter().position(|p| p.banner.is_match(&first_lines))

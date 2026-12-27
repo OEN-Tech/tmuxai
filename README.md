@@ -150,6 +150,15 @@ The `tmuxai` binary turns the daemon into an orchestration substrate: Claude
 Code (or any script) fans prompts out to kiro/gemini/claude/codex subagents
 running in tmux, in parallel.
 
+Profiles decide which commands `tmuxai` runs. Copy them to your own config folder once:
+
+```bash
+mkdir -p ~/.config/tmuxai && cp -R profiles ~/.config/tmuxai/
+```
+
+`tmuxai` and the daemon do not pick up a `profiles` folder from the current directory.
+To use another folder, set `TMUX_AI_PROFILES` to its path.
+
 ```bash
 # Spawn subagents (commands come from each profile's launch_command)
 tmuxai spawn w1 --profile kiro-cli      # kiro-cli chat --classic … --model claude-opus-4.6

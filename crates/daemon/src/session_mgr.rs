@@ -311,11 +311,10 @@ impl SessionManager {
         command: &str,
         profile_hint: Option<&str>,
     ) -> Result<CompiledProfile, String> {
-        let profile = if let Some(hint) = profile_hint {
-            self.profiles.iter().find(|p| p.name == hint || p.cli_command == hint)
-                .map(|p| p.name.clone())
-                .ok_or_else(|| format!("profile '{hint}' not found"))?
-        } else if let Some(idx) = tmux.detect_profile(&self.profiles).await? {
+        if let Some(hint) = profile_hint {
+            return CompiledProfile::load(&self.profile_file(hint)?).map_err(|e| format!("load profile: {e}"));
+        }
+        let profile = if let Some(idx) = tmux.detect_profile(&self.profiles).await? {
             self.profiles[idx].name.clone()
         } else {
             let cmd_name = command.split_whitespace().next().unwrap_or("");
@@ -329,17 +328,16 @@ impl SessionManager {
             .map_err(|e| format!("load profile: {e}"))
     }
 
+    /// The file of the loaded profile that a create request names (profile name or `cli_command`).
+    pub fn profile_file(&self, hint: &str) -> Result<PathBuf, String> {
+        let profile = self.profiles.iter().find(|p| p.name == hint || p.cli_command == hint)
+            .ok_or_else(|| format!("profile '{hint}' not found"))?;
+        self.find_profile_path(&profile.name)
+    }
+
     fn find_profile_path(&self, name: &str) -> Result<PathBuf, String> {
-        let candidates = [
-            self.profiles_dir.join(format!("{name}.toml")),
-            PathBuf::from(format!("profiles/{name}.toml")),
-            dirs_next::home_dir().unwrap_or_default()
-                .join(format!(".config/tmuxai/profiles/{name}.toml")),
-        ];
-        for c in &candidates {
-            if c.exists() { return Ok(c.clone()); }
-        }
-        Err(format!("profile file not found for '{name}'"))
+        let path = self.profiles_dir.join(format!("{name}.toml"));
+        if path.exists() { Ok(path) } else { Err(format!("profile file not found for '{name}'")) }
     }
 
     pub fn list_sessions(&self) -> Vec<(String, String)> {
