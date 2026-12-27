@@ -5,6 +5,7 @@ cd "$(dirname "$0")/.."
 cargo build --release
 RUN_DIR="/tmp/tmuxai-$(id -u)"
 mkdir -p -m 700 "$RUN_DIR"
+[[ -O "$RUN_DIR" && ! -L "$RUN_DIR" ]] || { echo "$RUN_DIR belongs to somebody else: stop" >&2; exit 1; }
 export TMUX_AI_SOCKET="$RUN_DIR/demo.sock"
 export TMUX_AI_PROFILES="$PWD/profiles"
 export TMUX_AI_DAEMON="$PWD/target/release/tmux-ai-daemon"
