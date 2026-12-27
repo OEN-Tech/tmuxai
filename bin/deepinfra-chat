@@ -9,6 +9,17 @@ NEVER hardcoded here or in any committed profile.
 import sys, os, json, argparse, urllib.request, urllib.error
 
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """urllib resends the Authorization header to whatever host a redirect names.
+    Returning None makes it raise the 3xx response as an HTTPError instead."""
+
+    def redirect_request(self, *args):
+        return None
+
+
+opener = urllib.request.build_opener(NoRedirect)
+
+
 def load_key():
     k = os.environ.get("DEEPINFRA_API_KEY")
     if k:
@@ -44,7 +55,7 @@ def main():
         headers={"Authorization": f"Bearer {load_key()}", "Content-Type": "application/json"},
     )
     try:
-        with urllib.request.urlopen(req, timeout=args.timeout) as r:
+        with opener.open(req, timeout=args.timeout) as r:
             d = json.load(r)
     except urllib.error.HTTPError as e:
         sys.stderr.write(f"deepinfra-chat: HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:500]}\n")

@@ -4,6 +4,7 @@ pub mod classifier;
 pub mod fsm;
 pub mod status_bar;
 pub mod question;
+pub mod runtime;
 pub mod learner;
 
 use events::{Event, State};

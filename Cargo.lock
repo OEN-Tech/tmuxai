@@ -702,6 +702,7 @@ dependencies = [
  "serde_json",
  "tmux-ai-parser",
  "tokio",
+ "toml",
 ]
 
 [[package]]
@@ -732,6 +733,7 @@ name = "tmux-ai-parser"
 version = "0.1.0"
 dependencies = [
  "humantime",
+ "libc",
  "regex",
  "rusqlite",
  "serde",

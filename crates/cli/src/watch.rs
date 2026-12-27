@@ -103,14 +103,9 @@ pub async fn run(once: bool, interval: u64) -> Result<(), String> {
     }
 }
 
-/// Path the daemon's ByteWatcher pipes a session's pane output to.
-fn pipe_path(name: &str) -> PathBuf {
-    std::env::temp_dir().join(format!("tmux-ai-parser-{name}.pipe"))
-}
-
 pub async fn logs(name: &str, follow: bool, lines: usize) -> Result<(), String> {
     use tokio::io::AsyncWriteExt;
-    let path = pipe_path(name);
+    let path = tmux_ai_parser::runtime::pipe_path(name)?;
     let initial = tokio::fs::read(&path).await.map_err(|e| {
         format!("no pane log for '{name}' at {} ({e}); the CURRENT daemon must have spawned it", path.display())
     })?;

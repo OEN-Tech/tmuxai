@@ -1,10 +1,7 @@
 use std::path::PathBuf;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
-
-pub fn socket_path() -> String {
-    std::env::var("TMUX_AI_SOCKET").unwrap_or_else(|_| "/tmp/tmux-ai-parser.sock".into())
-}
+use tmux_ai_parser::runtime::socket_path;
 
 pub fn profiles_dir() -> PathBuf {
     if let Ok(p) = std::env::var("TMUX_AI_PROFILES") {
@@ -21,7 +18,7 @@ fn dirs_home() -> PathBuf {
 /// One request/response round-trip on its own connection. Auto-starts the
 /// daemon when the socket is dead.
 pub async fn request(value: serde_json::Value) -> Result<serde_json::Value, String> {
-    let sock = socket_path();
+    let sock = socket_path()?;
     let stream = match UnixStream::connect(&sock).await {
         Ok(s) => s,
         Err(_) => {
@@ -47,7 +44,7 @@ pub async fn request(value: serde_json::Value) -> Result<serde_json::Value, Stri
 }
 
 async fn ensure_daemon() -> Result<(), String> {
-    let sock = socket_path();
+    let sock = socket_path()?;
     // Single-flight cold-start: the lock winner spawns the daemon; losers just
     // poll for the socket. Use an flock (auto-released on exit/crash) rather than
     // an O_EXCL existence file — a winner that crashed mid-spawn used to leave the

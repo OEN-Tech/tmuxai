@@ -8,6 +8,7 @@ use clap::{Parser, Subcommand};
 use serde_json::json;
 use std::path::PathBuf;
 use tmux_ai_parser::profile::CompiledProfile;
+use tmux_ai_parser::runtime::validate_session_name;
 
 #[derive(Parser)]
 #[command(name = "tmuxai", about = "Orchestrate AI CLI subagents in tmux", version)]
@@ -141,6 +142,12 @@ mod cli_tests {
     use super::*;
     use clap::Parser;
 
+    #[tokio::test]
+    async fn spawn_refuses_an_unsafe_session_name() {
+        let err = spawn_session("x;touch pwned;#", "claude-code", None, Some("true")).await.unwrap_err();
+        assert!(err.contains("invalid session name"), "{err}");
+    }
+
     // FIX #3: clap must accept a prompt that starts with `-`.
     #[test]
     fn run_accepts_hyphen_prefixed_prompt() {
@@ -174,6 +181,7 @@ pub fn launch_command_for(profile: &str) -> Result<String, String> {
 }
 
 pub async fn spawn_session(name: &str, profile: &str, cwd: Option<&str>, command: Option<&str>) -> Result<serde_json::Value, String> {
+    validate_session_name(name)?;
     let command = match command {
         Some(c) => c.to_string(),
         None => launch_command_for(profile)?,

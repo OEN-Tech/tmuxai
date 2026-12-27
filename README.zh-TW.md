@@ -49,8 +49,8 @@ for event in events {
 TMUX_AI_PROFILES=profiles tmux-ai-daemon
 
 # 用 Unix socket 操作
-echo '{"create_session":{"name":"demo","command":"claude --dangerously-skip-permissions","cwd":"."}}' | nc -U /tmp/tmux-ai-parser.sock
-echo '{"send_input":{"session":"demo","text":"say hello"}}' | nc -U /tmp/tmux-ai-parser.sock
+echo '{"create_session":{"name":"demo","command":"claude --dangerously-skip-permissions","cwd":"."}}' | nc -U /tmp/tmuxai-$(id -u)/daemon.sock
+echo '{"send_input":{"session":"demo","text":"say hello"}}' | nc -U /tmp/tmuxai-$(id -u)/daemon.sock
 ```
 
 ## 支援的 AI CLI

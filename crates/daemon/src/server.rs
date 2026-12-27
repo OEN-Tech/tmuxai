@@ -257,3 +257,19 @@ pub async fn run_server(socket_path: &Path, mgr: Arc<Mutex<SessionManager>>) -> 
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn create_session_refuses_an_unsafe_name() {
+        let mgr = Arc::new(Mutex::new(SessionManager::new(Path::new("/nonexistent"), None).unwrap()));
+        let line = r#"{"create_session":{"name":"x;touch pwned;#","command":"true"}}"#;
+        let started = std::time::Instant::now();
+        let reply = process_command(serde_json::from_str(line).unwrap(), &mgr).await;
+        assert!(matches!(&reply, Response::Error { error } if error.contains("invalid session name")));
+        assert!(started.elapsed() < Duration::from_secs(1), "refused before tmux is started");
+        assert!(!mgr.lock().await.contains("x;touch pwned;#"));
+    }
+}
