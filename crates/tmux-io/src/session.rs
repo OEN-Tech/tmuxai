@@ -57,6 +57,19 @@ pub async fn create_session(cfg: &SessionConfig) -> Result<(), String> {
     Ok(())
 }
 
+/// True when tmux's answer to `kill-session` means that the session is already gone.
+fn session_is_gone(err: &str) -> bool {
+    [
+        "can't find",
+        // The server still runs, but its last session has gone.
+        "no current target",
+        // The server ended while it was taking the command.
+        "server exited",
+    ]
+    .iter()
+    .any(|answer| err.contains(answer))
+}
+
 pub async fn kill_session(name: &str) -> Result<(), String> {
     // RC-1: reap the pane workers BEFORE tmux removes the session. tmux's
     // `kill-session` only delivers SIGHUP to pane processes; interactive
@@ -73,8 +86,7 @@ pub async fn kill_session(name: &str) -> Result<(), String> {
     // detection in the daemon).
     match tmux(&["kill-session", "-t", name]).await {
         Ok(_) => Ok(()),
-        // "no current target": the server still runs, but its last session has gone.
-        Err(e) if e.contains("can't find") || e.contains("no current target") => Ok(()),
+        Err(e) if session_is_gone(&e) => Ok(()),
         Err(e) => Err(e),
     }
 }
@@ -201,7 +213,7 @@ pub async fn list_sessions() -> Result<Vec<String>, String> {
 
 #[cfg(test)]
 mod reap_tests {
-    use super::collect_descendants;
+    use super::{collect_descendants, session_is_gone};
     use std::collections::HashMap;
 
     #[test]
@@ -240,5 +252,23 @@ mod reap_tests {
     fn empty_roots_yields_empty() {
         let c: HashMap<i32, Vec<i32>> = HashMap::new();
         assert!(collect_descendants(&[], &c).is_empty());
+    }
+
+    #[test]
+    fn only_answers_that_mean_gone_are_accepted() {
+        for gone in [
+            "tmux kill-session -t w1: can't find session: w1\n",
+            "tmux kill-session -t w1: no current target\n",
+            "tmux kill-session -t w1: server exited unexpectedly\n",
+        ] {
+            assert!(session_is_gone(gone), "{gone}");
+        }
+        for failure in [
+            "tmux kill-session -t w1: error connecting to /tmp/tmux-501/default (Permission denied)\n",
+            "tmux kill-session: No such file or directory (os error 2)",
+            "",
+        ] {
+            assert!(!session_is_gone(failure), "{failure}");
+        }
     }
 }
