@@ -73,7 +73,8 @@ pub async fn kill_session(name: &str) -> Result<(), String> {
     // detection in the daemon).
     match tmux(&["kill-session", "-t", name]).await {
         Ok(_) => Ok(()),
-        Err(e) if e.contains("can't find") => Ok(()),
+        // "no current target": the server still runs, but its last session has gone.
+        Err(e) if e.contains("can't find") || e.contains("no current target") => Ok(()),
         Err(e) => Err(e),
     }
 }
